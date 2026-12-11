@@ -1,0 +1,12 @@
+# Never commit secrets or local env files
+.env
+.env.*
+*.pem
+*.key
+# Written by Claude Code when the mod loads
+.claude-plugin/types/
+# OS / editor junk
+.DS_Store
+*.log
+*~
+*.swp

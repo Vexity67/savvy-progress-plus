@@ -1,0 +1,13 @@
+{
+  "name": "savvy-progress-plus",
+  "description": "Live progress bar and Agents panel mod for Claude Code",
+  "owner": {
+    "name": "Vexity67"
+  },
+  "plugins": [
+    {
+      "name": "savvy-progress-plus",
+      "source": "./"
+    }
+  ]
+}
