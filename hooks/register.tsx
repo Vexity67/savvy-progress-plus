@@ -943,7 +943,7 @@ const fmtK = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >
 const contextHeight = (_W: number, c: ContextSnap): number => {
   const groups = [ctxUsed(c), ctxReserve(c), ctxDeferred(c)].filter(g => g.length)
   const rows = groups.reduce((n, g) => n + g.length, 0)
-  const servers = c.servers?.length ?? 0
+  const servers = mainServers(c.servers ?? []).length
   return 76 + rows * CTX_ROW_H + Math.max(0, groups.length - 1) * GROUP_GAP + 4 + (servers ? MCP_HEAD + servers * CTX_ROW_H : 0)
 }
 
@@ -958,10 +958,10 @@ const mcpRows = (W: number, c: ContextSnap, y0: number): string => {
   const head = `<line class="ln" x1="0" y1="${y0 + 8.5}" x2="${W}" y2="${y0 + 8.5}"/>
 <text class="t" ${startText(W, 0, y0 + 30)} font-family="${FONT}" font-size="14" font-weight="600">Connected MCP</text>
 <text class="s" ${endText(W, W, y0 + 30)} font-family="${FONT}" font-size="12" font-variant-numeric="tabular-nums">${list.length} ${list.length === 1 ? 'server' : 'servers'}</text>`
-  const rows = list
+  const rows = mainServers(list)
     .map(r => {
-      const out = `<circle cx="${mx(W, 5)}" cy="${y + 8}" r="4" fill="${MCP_DOT}"/>
-<text class="t" ${startText(W, 18, y + 12)} font-family="${FONT}" font-size="12">${xml(fitText(serverLabel(r.name), 12, W - 150))}</text>
+      const out = `<circle cx="${mx(W, 5)}" cy="${y + 8}" r="4" fill="${MCP_DOT}"${r.dim ? ' opacity="0.45"' : ''}/>
+<text class="${r.dim ? 's' : 't'}" ${startText(W, 18, y + 12)} font-family="${FONT}" font-size="12">${xml(fitText(r.label, 12, W - 150))}</text>
 <text class="s" ${endText(W, W - 52, y + 12)} font-family="${FONT}" font-size="12" font-variant-numeric="tabular-nums">${r.tools} ${r.tools === 1 ? 'tool' : 'tools'}</text>
 <text class="s" ${endText(W, W, y + 12)} font-family="${FONT}" font-size="12" font-variant-numeric="tabular-nums">${fmtK(r.tokens)}</text>`
       y += CTX_ROW_H
@@ -1028,10 +1028,28 @@ const serversOf = (b: unknown): McpServerRow[] => {
   return [...by.values()].sort((a, b) => b.tools - a.tools || a.name.localeCompare(b.name))
 }
 
-// "claude.ai Canva" reads as "Canva · claude.ai".
+// "claude.ai Canva" reads as "Canva · claude.ai"; a bare connector id as "Connector 4b6ad7af".
 const serverLabel = (name: string): string => {
   const m = /^claude\.ai (.+)$/.exec(name)
-  return m ? `${m[1]} · claude.ai` : name
+  if (m) return `${m[1]} · claude.ai`
+  const id = /^([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.exec(name)
+  return id ? `Connector ${id[1]}` : name
+}
+
+// The rows the panel shows: the desktop app's own ccd_* servers folded into one,
+// the heaviest few by tokens, and the rest as one "+N more" row.
+export const MCP_SHOWN = 5
+const APP_SERVER = /^ccd_/
+type McpShown = { key: string; label: string; tools: number; tokens: number; dim?: boolean }
+export const mainServers = (list: McpServerRow[]): McpShown[] => {
+  const app = list.filter(r => APP_SERVER.test(r.name))
+  const rest = list.filter(r => !APP_SERVER.test(r.name)).sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name))
+  const sum = (rs: McpServerRow[], k: 'tools' | 'tokens') => rs.reduce((n, r) => n + r[k], 0)
+  const out: McpShown[] = rest.slice(0, MCP_SHOWN).map(r => ({ key: r.name, label: serverLabel(r.name), tools: r.tools, tokens: r.tokens }))
+  const more = rest.slice(MCP_SHOWN)
+  if (app.length) out.push({ key: '~app', label: `Claude app (${app.length})`, tools: sum(app, 'tools'), tokens: sum(app, 'tokens'), dim: true })
+  if (more.length) out.push({ key: '~more', label: `+${more.length} more`, tools: sum(more, 'tools'), tokens: sum(more, 'tokens'), dim: true })
+  return out
 }
 
 async function refreshContext($: EngineInterface): Promise<void> {
@@ -1660,9 +1678,9 @@ export const register: Register = (on, options) => {
                 ))}
                 {snap.servers?.length ? <Text dimColor>{'─'.repeat(Math.min(40, cols))}</Text> : null}
                 {snap.servers?.length ? <Text bold>Connected MCP</Text> : null}
-                {(snap.servers ?? []).map(r => (
-                  <Text key={`mcp-${r.name}`} wrap="truncate-end">
-                    <Text color={MCP_DOT}>●</Text> {serverLabel(r.name)}{' '}
+                {mainServers(snap.servers ?? []).map(r => (
+                  <Text key={`mcp-${r.key}`} wrap="truncate-end" dimColor={r.dim}>
+                    <Text color={MCP_DOT}>●</Text> {r.label}{' '}
                     <Text dimColor>
                       {r.tools} {r.tools === 1 ? 'tool' : 'tools'} {fmtTokens(r.tokens)}
                     </Text>

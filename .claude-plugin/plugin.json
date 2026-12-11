@@ -1,6 +1,6 @@
 {
   "name": "savvy-progress-plus",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Fork of johnnyvizz's savvy-progress (MIT): progress bar above the prompt plus an agents panel (/agents-info) with a Main agent card for the session itself, and running, finished and planned subagents with model, task progress, context, cost and time.",
   "author": {
     "name": "Vexity67 (fork of johnnyvizz/savvy-progress)"
