@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { AgentRun, ContextRow, ContextSnap, Flow, MainAgent, Panel, Phase, PlannedTask, Retired } from '../types'
+import type { AgentRun, ContextRow, ContextSnap, Flow, MainAgent, McpServerRow, Panel, Phase, PlannedTask, Retired } from '../types'
 
 const flow = atom({ plugin: 'savvy-progress-plus', key: 'flow' } as const, null)
 const agents = atom({ plugin: 'savvy-progress-plus', key: 'agents' } as const, [])
@@ -943,7 +943,32 @@ const fmtK = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >
 const contextHeight = (_W: number, c: ContextSnap): number => {
   const groups = [ctxUsed(c), ctxReserve(c), ctxDeferred(c)].filter(g => g.length)
   const rows = groups.reduce((n, g) => n + g.length, 0)
-  return 76 + rows * CTX_ROW_H + Math.max(0, groups.length - 1) * GROUP_GAP + 4
+  const servers = c.servers?.length ?? 0
+  return 76 + rows * CTX_ROW_H + Math.max(0, groups.length - 1) * GROUP_GAP + 4 + (servers ? MCP_HEAD + servers * CTX_ROW_H : 0)
+}
+
+const MCP_HEAD = 40
+const MCP_DOT = '#3FB950'
+
+// The connected MCP servers under the window's rows, set off by a line.
+const mcpRows = (W: number, c: ContextSnap, y0: number): string => {
+  const list = c.servers ?? []
+  if (!list.length) return ''
+  let y = y0 + MCP_HEAD
+  const head = `<line class="ln" x1="0" y1="${y0 + 8.5}" x2="${W}" y2="${y0 + 8.5}"/>
+<text class="t" ${startText(W, 0, y0 + 30)} font-family="${FONT}" font-size="14" font-weight="600">Connected MCP</text>
+<text class="s" ${endText(W, W, y0 + 30)} font-family="${FONT}" font-size="12" font-variant-numeric="tabular-nums">${list.length} ${list.length === 1 ? 'server' : 'servers'}</text>`
+  const rows = list
+    .map(r => {
+      const out = `<circle cx="${mx(W, 5)}" cy="${y + 8}" r="4" fill="${MCP_DOT}"/>
+<text class="t" ${startText(W, 18, y + 12)} font-family="${FONT}" font-size="12">${xml(fitText(serverLabel(r.name), 12, W - 150))}</text>
+<text class="s" ${endText(W, W - 52, y + 12)} font-family="${FONT}" font-size="12" font-variant-numeric="tabular-nums">${r.tools} ${r.tools === 1 ? 'tool' : 'tools'}</text>
+<text class="s" ${endText(W, W, y + 12)} font-family="${FONT}" font-size="12" font-variant-numeric="tabular-nums">${fmtK(r.tokens)}</text>`
+      y += CTX_ROW_H
+      return out
+    })
+    .join('')
+  return head + rows
 }
 
 // Laid out as the desktop app's Context panel: the share used and the counts, a thin
@@ -983,14 +1008,35 @@ const contextSvg = (W: number, c: ContextSnap): string => {
 <text class="t" ${startText(W, 0, 50, false)} font-family="${FONT}" font-size="15" font-variant-numeric="tabular-nums">${Math.round(c.percent)}% used</text>
 <text class="s" ${endText(W, W, 50)} font-family="${FONT}" font-size="14" font-variant-numeric="tabular-nums">${fmtK(c.used)} / ${fmtK(c.max)}</text>
 <rect class="k" x="0" y="${barY}" width="${W}" height="5" rx="2.5"/>${segs}
-${groups}`,
+${groups}${mcpRows(W, c, y)}`,
   )
 }
 
 // Reads the window as /context does, estimated locally (no requests); keeps the last one on failure.
+// Groups the MCP tools the session holds by their server: a server with tools is connected.
+const serversOf = (b: unknown): McpServerRow[] => {
+  const tools = (b as { mcpTools?: { serverName?: string; tokens?: number; isLoaded?: boolean }[] }).mcpTools ?? []
+  const by = new Map<string, McpServerRow>()
+  for (const t of tools) {
+    const name = String(t.serverName ?? '').trim() || '?'
+    const row = by.get(name) ?? { name, tools: 0, loaded: 0, tokens: 0 }
+    row.tools++
+    if (t.isLoaded) row.loaded++
+    row.tokens += Math.max(0, Math.round(t.tokens ?? 0))
+    by.set(name, row)
+  }
+  return [...by.values()].sort((a, b) => b.tools - a.tools || a.name.localeCompare(b.name))
+}
+
+// "claude.ai Canva" reads as "Canva · claude.ai".
+const serverLabel = (name: string): string => {
+  const m = /^claude\.ai (.+)$/.exec(name)
+  return m ? `${m[1]} · claude.ai` : name
+}
+
 async function refreshContext($: EngineInterface): Promise<void> {
   try {
-    const u = await $.session.usage({ breakdown: 'summary' })
+    const u = await $.session.usage({ breakdown: 'full' })
     const b = u.context?.breakdown
     const at = await $.clock.now()
     if (!b) {
@@ -998,7 +1044,7 @@ async function refreshContext($: EngineInterface): Promise<void> {
       return
     }
     const rows: ContextRow[] = b.categories.map(c => ({ id: c.id, name: c.name, tokens: Math.max(0, Math.round(c.tokens)), kind: c.kind }))
-    await update($, context, () => ({ model: b.model, used: b.totalTokens, max: b.rawMaxTokens, percent: b.percentage, rows, at }))
+    await update($, context, () => ({ model: b.model, used: b.totalTokens, max: b.rawMaxTokens, percent: b.percentage, rows, at, servers: serversOf(b) }))
   } catch (err) {
     const at = await $.clock.now()
     const error = err instanceof Error ? err.message : String(err)
@@ -1609,6 +1655,16 @@ export const register: Register = (on, options) => {
                     <Text color={ctxColor(r) === 'none' ? undefined : ctxColor(r)}>{ctxColor(r) === 'none' ? '□' : '■'}</Text> {r.name}{' '}
                     <Text dimColor>
                       {fmtTokens(r.tokens)} {pctOf(snap, r.tokens)}
+                    </Text>
+                  </Text>
+                ))}
+                {snap.servers?.length ? <Text dimColor>{'─'.repeat(Math.min(40, cols))}</Text> : null}
+                {snap.servers?.length ? <Text bold>Connected MCP</Text> : null}
+                {(snap.servers ?? []).map(r => (
+                  <Text key={`mcp-${r.name}`} wrap="truncate-end">
+                    <Text color={MCP_DOT}>●</Text> {serverLabel(r.name)}{' '}
+                    <Text dimColor>
+                      {r.tools} {r.tools === 1 ? 'tool' : 'tools'} {fmtTokens(r.tokens)}
                     </Text>
                   </Text>
                 ))}

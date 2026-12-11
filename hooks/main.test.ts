@@ -79,6 +79,11 @@ test('context: the panel lists the window as /context does, under its own head',
             { id: 'mcp_tools_deferred', name: 'MCP tools (deferred)', tokens: 135_200, color: 'x', isDeferred: true, kind: 'deferred' },
             { id: 'free_space', name: 'Free space', tokens: 114_300, color: 'x', isDeferred: false, kind: 'free' },
           ],
+          mcpTools: [
+            { name: 'mcp__canva__a', serverName: 'claude.ai Canva', tokens: 1_000, isLoaded: false },
+            { name: 'mcp__canva__b', serverName: 'claude.ai Canva', tokens: 2_000, isLoaded: true },
+            { name: 'mcp__term__x', serverName: 'terminal', tokens: 500, isLoaded: true },
+          ],
         },
       },
     },
@@ -90,6 +95,9 @@ test('context: the panel lists the window as /context does, under its own head',
   expect(await ui.find({ type: 'Text', text: /^Context$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /253k \/ 400k · 63%/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /187k 46\.6%/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^Connected MCP$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Canva · claude\.ai/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /2 tools 3k/ })).toBeDefined()
 })
 
 test('linger: a finished subagent leaves the panel but stays in the totals', async ($, on) => {

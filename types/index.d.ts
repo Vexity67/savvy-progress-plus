@@ -75,6 +75,16 @@ export type ContextSnap = {
   at: number
   /** Why the last read failed, if it did. */
   error?: string
+  /** The connected MCP servers, from the tools each one gives the session. */
+  servers?: McpServerRow[]
+}
+
+/** One connected MCP server: its tools and what their schemas cost. */
+export type McpServerRow = {
+  name: string
+  tools: number
+  loaded: number
+  tokens: number
 }
 
 /** Finished runs taken off the panel: still counted in the totals and in the plan. */

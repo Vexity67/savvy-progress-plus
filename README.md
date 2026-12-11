@@ -27,6 +27,7 @@ Turn the original savvy-progress off first if you have it: both register `/agent
 - **Main agent card**: Claude itself, with model, effort, steps, tool calls, tokens, estimated cost and working time. The header totals include it.
 - **Live bar**: while Claude works and no flow is reported, the bar above the prompt shows its steps, tools and time, filling with its context use. A finished flow shows "Done" for 8 seconds, then clears.
 - **Context section**: the panel shows the context window like `/context`: % used, a bar split by category, and each category's tokens.
+- **Connected MCP**: under Context, each connected MCP server with its tool count and how many tokens its tools take.
 - **Helper costumes**: general-purpose wears a propeller beanie, Plan a beret with a blueprint, claude-code-guide a wizard hat, web-fetch a bucket hat with a fishing rod, fork a ninja headband, Explore a pirate hat. Each animates while working.
 - **No lingering**: a finished subagent leaves the panel 6 seconds after it is done; its cost and tokens stay in the totals.
 - Bigger crabs.
