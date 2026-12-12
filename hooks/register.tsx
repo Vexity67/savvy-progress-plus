@@ -371,8 +371,14 @@ const rowSvg = (f: Flow, W: number, isWorking: boolean, live?: { ratio: number; 
 <g fill="${color}" opacity="0.45">${faint.join('')}</g>
 <g class="tk">${ticks.join('')}</g>
 </g>
-<rect x="${pillX}" width="${pillW}" height="${BAR_H}" rx="${BAR_H / 2}" fill="${color}"/>
-<text x="${pillX + pillW / 2}" y="${BAR_H / 2 + 4}" text-anchor="middle"${rtl ? ' direction="rtl"' : ''} font-family="${FONT}" font-size="11" font-weight="600" fill="#ffffff">${xml(text)}</text>
+${
+  fillW >= pillW
+    ? `<rect x="${pillX}" width="${pillW}" height="${BAR_H}" rx="${BAR_H / 2}" fill="${color}"/>
+<text x="${pillX + pillW / 2}" y="${BAR_H / 2 + 4}" text-anchor="middle"${rtl ? ' direction="rtl"' : ''} font-family="${FONT}" font-size="11" font-weight="600" fill="#ffffff">${xml(text)}</text>`
+    : // Too little filled for the pill: a pill would read as far more progress than there is,
+      // so the label sits in the empty track, just past the fill.
+      `<text class="m" x="${bx(fillW + 10, pillW - 18)}" y="${BAR_H / 2 + 4}"${rtl ? ' direction="rtl"' : ''} font-family="${FONT}" font-size="11" font-weight="600">${xml(text)}</text>`
+}
 </g>
 <text class="m" ${percentAt} font-family="${FONT}" font-size="12.5" font-variant-numeric="tabular-nums">${percent}</text>
 ${CRAB_CSS}${crab(rx(W - CRAB_W + 1, crabW), 0, 'other', false, isWorking, 0.8, rtl)}
